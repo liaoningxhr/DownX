@@ -58,7 +58,41 @@ final class Namer {
             mid = tail.isEmpty() ? String.valueOf(System.currentTimeMillis() / 1000) : "作品" + tail;
         }
         String t = tag == null ? "" : tag.trim();
-        return w + "_" + mid + (t.isEmpty() ? "" : "_" + t) + "." + ext;
+        return safeFileName(w + "_" + mid + (t.isEmpty() ? "" : "_" + t) + "." + ext);
+    }
+
+    /**
+     * 剔除文件名里「落单的 UTF-16 代理项」，完整 emoji（成对的高低代理）保留。
+     *
+     * <p>为什么必须做：标题文案里带 emoji（如 🐰🤣）时，某些平台/解析路径会把
+     * 代理对切坏，只剩半个 high/low surrogate。Android 的 MediaProvider 在
+     * insert(DISPLAY_NAME) 时会拒绝这种字符串并抛
+     * {@code IllegalArgumentException: Invalid surrogate in string}，
+     * 表现就是「视频下完了但存不进相册、进度条直接消失」（2026-12-02 抖音
+     * 「姗姗来迟🐰」那条实测复现）。在文件名出口统一清洗，覆盖所有平台。
+     *
+     * <p>逐 char 扫：high 后面紧跟 low → 是一对合法 emoji，原样留；
+     * 否则（落单 high、落单 low）一律换成 '?'，不让脏字符进 MediaStore。
+     */
+    static String safeFileName(String s) {
+        if (s == null) return "";
+        StringBuilder sb = new StringBuilder(s.length());
+        for (int i = 0; i < s.length(); i++) {
+            char c = s.charAt(i);
+            if (Character.isHighSurrogate(c)) {
+                if (i + 1 < s.length() && Character.isLowSurrogate(s.charAt(i + 1))) {
+                    sb.append(c).append(s.charAt(i + 1));   // 完整 emoji，保留
+                    i++;
+                } else {
+                    sb.append('?');                          // 落单 high
+                }
+            } else if (Character.isLowSurrogate(c)) {
+                sb.append('?');                              // 落单 low
+            } else {
+                sb.append(c);
+            }
+        }
+        return sb.toString();
     }
 
     /** 标题（已判定可用才返回；通用句返回空串） */

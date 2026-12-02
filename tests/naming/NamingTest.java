@@ -123,6 +123,21 @@ public class NamingTest {
         eq("ID 短于 n 时不切", Namer.idTail("abc", 6), "abc");
         eq("ID 带非字母数字时先清洗", Namer.idTail("ab-cd:123456", 4), "3456");
 
+        // ---------- 6. 非法代理清洗（抖音 emoji 标题写不进相册的回归） ----------
+        String hi = "\uD83D";           // 落单 high surrogate（🐰 的高位）
+        String lo = "\uDE35";           // 落单 low surrogate（🐰 的低位）
+        String pair = "\uD83D\uDE35";   // 完整 🐰
+        ok("完整 emoji 原样保留", Namer.safeFileName("A" + pair + "B").equals("A" + pair + "B"));
+        ok("落单 high 被换成 ?", Namer.safeFileName("A" + hi + "B").equals("A?B"));
+        ok("落单 low 被换成 ?", Namer.safeFileName("A" + lo + "B").equals("A?B"));
+        ok("high+普通字符 不误吞后面字符", Namer.safeFileName(hi + "AB").equals("?AB"));
+        //  FILE: 解析路径把 🤣 切成半代理后拼进文件名 → 出口必须洗净，否则 MediaStore 抛 Invalid surrogate
+        String brokenTitle = "想必只有湖南人_才听得懂_mang_胩的意思吧" + hi;
+        String fn = Namer.fileName("姗姗来迟.", brokenTitle, "7713853280771055784", null, "1080p", "mp4");
+        ok("坏 emoji 标题拼出的文件名不含非法代理",
+                fn.indexOf(hi.charAt(0)) < 0 && fn.indexOf(lo.charAt(0)) < 0);
+        ok("坏 emoji 标题的文件名仍带作者和清晰度", fn.startsWith("姗姗来迟.") && fn.endsWith("_1080p.mp4"));
+
         System.out.println();
         System.out.println("结果: " + pass + " PASS, " + fail + " FAIL");
         if (fail > 0) System.exit(1);
