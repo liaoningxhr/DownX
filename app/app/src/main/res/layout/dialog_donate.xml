@@ -13,7 +13,7 @@
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
         android:text="微信赞赏 · 请作者喝杯咖啡"
-        android:textColor="#F2F2F7"
+        android:textColor="@color/text"
         android:textSize="16sp"
         android:textStyle="bold" />
 
@@ -24,7 +24,7 @@
         android:gravity="center"
         android:lineSpacingExtra="3dp"
         android:text="赞赏完全自愿，单笔 1～200 元，档位金额可改输入\n不打赏也完全不影响使用 ☕"
-        android:textColor="#8E8E99"
+        android:textColor="@color/text_dim"
         android:textSize="12sp" />
 
     <ImageView
@@ -45,7 +45,7 @@
         android:background="@drawable/bg_ok_btn"
         android:gravity="center"
         android:text="保存赞赏码到相册"
-        android:textColor="#F2F2F7"
+        android:textColor="@color/text"
         android:textSize="14sp"
         android:textStyle="bold" />
 
@@ -54,6 +54,6 @@
         android:layout_height="wrap_content"
         android:layout_marginTop="8dp"
         android:text="保存后在微信里「扫一扫」从相册选取即可"
-        android:textColor="#5E5E68"
+        android:textColor="@color/text_dim"
         android:textSize="11sp" />
 </LinearLayout>
