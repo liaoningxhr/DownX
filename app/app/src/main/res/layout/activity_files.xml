@@ -114,7 +114,7 @@
                 android:layout_marginStart="9dp"
                 android:layout_weight="1"
                 android:text="已选 0 项"
-                android:textColor="#F2F2F7"
+                android:textColor="@color/text"
                 android:textSize="14sp"
                 android:textStyle="bold" />
 
@@ -128,7 +128,7 @@
                 android:focusable="true"
                 android:padding="9dp"
                 android:src="@drawable/ic_x"
-                android:tint="#6E6E7A" />
+                android:tint="@color/text_dim" />
         </LinearLayout>
 
         <LinearLayout
@@ -165,7 +165,7 @@
                     android:layout_height="wrap_content"
                     android:layout_marginTop="6dp"
                     android:text="全选"
-                    android:textColor="#E6E6EE"
+                    android:textColor="@color/text"
                     android:textSize="10.5sp" />
             </LinearLayout>
 
@@ -188,14 +188,14 @@
                     android:background="@drawable/bg_row_icon"
                     android:padding="9dp"
                     android:src="@drawable/ic_trash_line"
-                    android:tint="#C9C9D6" />
+                    android:tint="@color/text_dim" />
 
                 <TextView
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="6dp"
                     android:text="删记录"
-                    android:textColor="#E6E6EE"
+                    android:textColor="@color/text"
                     android:textSize="10.5sp" />
             </LinearLayout>
 
