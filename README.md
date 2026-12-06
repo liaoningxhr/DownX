@@ -5,7 +5,7 @@
 
 ### [⬇ 下载最新版 APK](https://github.com/liaoningxhr/DownX/releases/latest)
 
-> 大小约 560 KB，支持 Android 7.0 及以上。
+> 大小约 440 KB，支持 Android 7.0 及以上。
 
 ## 界面预览
 
@@ -19,7 +19,7 @@
 
 ## 安装
 
-1. 点上面那条下载链接，把 `DownX-v1.0.1.apk` 下到手机
+1. 点上面那条下载链接，把最新版 `DownX-v1.1.3.apk` 下到手机
 2. 打开它，系统会问「是否允许安装未知来源应用」→ 允许
 3. 装好后桌面出现 **DownX** 图标
 
@@ -80,8 +80,8 @@ App 里点「B 站登录」，用手机 B 站扫码即可，登录状态只存�
 <details>
 <summary>开发相关（点开）</summary>
 
-纯 Java + 原生 View，零第三方依赖，不用 AndroidX / Compose / Kotlin，APK 约 560 KB。
-`minSdk 24` / `targetSdk 34`；构建 `sh scripts/build.sh`，签名 `sh scripts/sign.sh 1.0.1`。
+纯 Java + 原生 View，零第三方依赖，不用 AndroidX / Compose / Kotlin，APK 约 440 KB。
+`minSdk 24` / `targetSdk 34`；构建 `sh scripts/build.sh`，签名 `sh scripts/sign.sh 1.1.3`。
 
 架构与踩坑记录在 [`docs/`](docs/)：`原理与架构.md`、`代码地图.md`、`经验与坑.md`。
 
