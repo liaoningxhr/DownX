@@ -718,6 +718,44 @@ public class Store {
     }
 
     /** 删除相册目录里的那份文件（含 MediaStore 记录） */
+    /**
+     * 重命名一个已下载文件：磁盘改名 + 相册模式同步 MediaStore 显示名。
+     * 返回 true 才算成功；调用方只有在 true 时才去改历史记录（保证不会"记录改了文件没改"）。
+     *
+     * 注意：name 可能带「多图/xxx.jpg」这种目录前缀，目标路径要把前缀一起带上，
+     * 否则整组图会散到别的目录。
+     */
+    public static boolean renameFile(Context c, HistoryStore.Entry e, String newName) {
+        if (e == null || newName == null || newName.isEmpty()) return false;
+        File from = e.visible ? publicFile(e.kind, e.name) : privateFile(c, e.kind, e.name);
+        File to = e.visible ? publicFile(e.kind, newName) : new File(privateDir(c, e.kind), newName);
+        if (!from.exists()) return false;
+        if (to.getAbsolutePath().equals(from.getAbsolutePath())) return true; // 名字没变
+        try {
+            if (to.exists()) return false;   // 同名冲突：拒绝覆盖
+        } catch (Throwable ignored) { }
+        // 目标父目录要存在（多图/ 前缀的情况）
+        File parent = to.getParentFile();
+        if (parent != null && !parent.exists()) parent.mkdirs();
+        if (!from.renameTo(to)) return false;
+
+        // 磁盘改成功了；相册模式再同步 MediaStore 的显示名（uri 不变，只改名字段）
+        if (e.visible && Build.VERSION.SDK_INT >= 29 && e.uri != null && e.uri.startsWith("content://")) {
+            try {
+                ContentValues v = new ContentValues();
+                int slash = newName.lastIndexOf('/');
+                String fileName = slash >= 0 ? newName.substring(slash + 1) : newName;
+                v.put(MediaStore.MediaColumns.DISPLAY_NAME, fileName);
+                c.getContentResolver().update(Uri.parse(e.uri), v, null, null);
+            } catch (Throwable ignored) { }
+        }
+        // 让相册刷新对新路径重新建索引（uri 失效时下次能按新名找回）
+        try {
+            MediaScannerConnection.scanFile(c, new String[]{to.getAbsolutePath()}, null, null);
+        } catch (Throwable ignored) { }
+        return true;
+    }
+
     public static boolean removePublic(Context c, HistoryStore.Entry e) {
         if (e.uri != null && e.uri.startsWith("content://")) {
             try { c.getContentResolver().delete(Uri.parse(e.uri), null, null); } catch (Throwable ignored) { }
