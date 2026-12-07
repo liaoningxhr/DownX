@@ -130,6 +130,22 @@ public class NamingTest {
                 Namer.displaySub("@NASA · 最高 · 1080p", "NASA_Launch_1080p.mp4"),
                 "@NASA · Launch");
 
+        // ---------- 4b. 扫描找回的「之前下载」占位 ----------
+        eq("之前下载 → 从文件名推导标题",
+                Namer.displaySub("之前下载", "甜妹统治世界_1080p.mp4"),
+                "甜妹统治世界");
+        eq("之前下载 + 多图组 → 推导组内标题",
+                Namer.displaySub("之前下载", "多图/小明_旅行vlog_photo3.jpg"),
+                "旅行vlog");
+        eq("之前下载 + 推不出标题 → 退回文件名主名",
+                Namer.displaySub("之前下载", "video_1699999999.mp4"),
+                "video_1699999999");
+        ok("识别恢复占位文字", Namer.isRestoredPlaceholder("之前下载"));
+        ok("普通标题不算占位", !Namer.isRestoredPlaceholder("甜妹统治世界"));
+        eq("正常 sub 不受影响",
+                Namer.displaySub("@kuaishou · 今天钓鱼", "老王_今天钓鱼.mp4"),
+                "@kuaishou · 今天钓鱼");
+
         // ---------- 5. 边界 ----------
         ok("null 标题算通用句", Namer.genericTitle(null));
         ok("null 名字不炸", Namer.titleFromName(null).isEmpty());
