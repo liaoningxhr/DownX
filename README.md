@@ -5,7 +5,7 @@
 
 ### [⬇ 下载最新版 APK](https://github.com/liaoningxhr/DownX/releases/latest)
 
-> 大小约 440 KB，支持 Android 7.0 及以上。
+> 大小约 446 KB，支持 Android 7.0 及以上。
 
 ## 界面预览
 
