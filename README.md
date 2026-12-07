@@ -80,7 +80,7 @@ App 里点「B 站登录」，用手机 B 站扫码即可，登录状态只存�
 <details>
 <summary>开发相关（点开）</summary>
 
-纯 Java + 原生 View，零第三方依赖，不用 AndroidX / Compose / Kotlin，APK 约 440 KB。
+纯 Java + 原生 View，零第三方依赖，不用 AndroidX / Compose / Kotlin，APK 约 446 KB。
 `minSdk 24` / `targetSdk 34`；构建 `sh scripts/build.sh`，签名 `sh scripts/sign.sh 1.1.3`。
 
 架构与踩坑记录在 [`docs/`](docs/)：`原理与架构.md`、`代码地图.md`、`经验与坑.md`。
