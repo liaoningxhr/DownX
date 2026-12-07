@@ -209,6 +209,29 @@ public class HistoryStore {
     }
 
     /**
+     * 重命名一条记录的文件名。按 name + ts 定位（和其他按名定位的更新一样），
+     * 只改 name 字段；key 是去重标识，绝不能动。
+     *
+     * @return true 表示找到并改了；false 表示没找到（不凭空追加）
+     */
+    public static boolean rename(Context ctx, String oldName, long ts, String newName) {
+        if (oldName == null || oldName.isEmpty() || newName == null || newName.isEmpty()) return false;
+        synchronized (LOCK) {
+            ensure(ctx);
+            for (Entry e : cache) {
+                if (e.name != null && e.name.equals(oldName) && e.ts == ts) {
+                    if (newName.equals(e.name)) return true;
+                    e.name = newName;
+                    if (!append(ctx, e)) rewrite(ctx);
+                    else maybeCompact(ctx);
+                    return true;
+                }
+            }
+            return false;
+        }
+    }
+
+    /**
      * 清掉重复记录：同一帖同位置下过两遍时，列表里会出现两条一模一样的。
      * 以 key（原帖 + 清晰度）为主判重，其次按文件名（忽略「多图/」目录前缀）。
      * 只删记录，不动文件——重复条目的文件名相同，删文件会连保留的那条一起毁掉。
