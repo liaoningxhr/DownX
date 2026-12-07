@@ -163,11 +163,55 @@ final class Namer {
      */
     static String displaySub(String sub, String name) {
         String s = sub == null ? "" : sub.trim();
+        // 扫描找回的记录，sub 被写死成「之前下载」占位文字，卡片上光秃秃四个字很难看。
+        // 它不是真标题：直接从文件名推导；推不出来就退回文件名本身，总比占位文字强。
+        if (isRestoredPlaceholder(s)) {
+            // 先按标准三段式取标题（作者_标题_清晰度）；失败再逐段挑，兼容杂格式
+            String fromName = titleFromName(name);
+            if (fromName.isEmpty()) fromName = titleFromRestored(name);
+            if (!fromName.isEmpty()) return fromName;
+            // 全是噪音段（如 video_1699999999.mp4）→ 退回文件名主名，总比"之前下载"强
+            String bare = name == null ? "" : name.trim();
+            int slash = bare.lastIndexOf('/');
+            if (slash >= 0) bare = bare.substring(slash + 1);
+            int dot = bare.lastIndexOf('.');
+            if (dot > 0) bare = bare.substring(0, dot);
+            return bare.isEmpty() ? s : bare;
+        }
         if (!labelOnlySub(s)) return s;
         String fromName = titleFromName(name);
         if (fromName.isEmpty()) return s;
         int bar = s.indexOf(" · ");
         String who = bar > 0 ? s.substring(0, bar) : "";
         return who.isEmpty() ? fromName : who + " · " + fromName;
+    }
+
+    /**
+     * 扫描找回的文件名推标题：不假定"作者_标题_清晰度"三段式（旧文件名格式杂），
+     * 逐段挑第一个像标题的，跳过清晰度/通用句/时间戳/video 等噪音段。
+     */
+    static String titleFromRestored(String name) {
+        String s = name == null ? "" : name.trim();
+        int slash = s.lastIndexOf('/');
+        if (slash >= 0) s = s.substring(slash + 1);
+        int dot = s.lastIndexOf('.');
+        if (dot > 0) s = s.substring(0, dot);
+        if (s.isEmpty()) return "";
+        for (String seg : s.split("_")) {
+            String p = seg.trim();
+            if (p.isEmpty()) continue;
+            if (genericTitle(p)) continue;
+            if (p.matches("(?i)video|photo\\d*|gif|hls|\\d{3,4}p(-hls)?|原片|网页版|备用\\d*|带声音|无水印|原图|最高|高清|流畅|标准")) continue;
+            if (p.matches("^\\d{6,}$")) continue;
+            return p;
+        }
+        return "";
+    }
+
+    /** 扫描找回时写死的占位副标题（Store.restoreHistory），不是真标题 */
+    static boolean isRestoredPlaceholder(String sub) {
+        if (sub == null) return false;
+        String s = sub.trim();
+        return s.equals("之前下载") || s.equals("恢复的记录") || s.equals("已恢复");
     }
 }
