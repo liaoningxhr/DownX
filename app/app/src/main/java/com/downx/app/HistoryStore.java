@@ -222,8 +222,17 @@ public class HistoryStore {
                 if (e.name != null && e.name.equals(oldName) && e.ts == ts) {
                     if (newName.equals(e.name)) return true;
                     e.name = newName;
-                    if (!append(ctx, e)) rewrite(ctx);
-                    else maybeCompact(ctx);
+                    // 改名必须整体重写，绝不能 append：
+                    // 日志是按 name+ts 合并的（mergeCache / RecLog.merge），
+                    // 名字一变合并身份就变了 —— 若追加新名行，旧名行还在，
+                    // 下次 load 会裂成"旧名+新名"两条记录（用户报告的展示双窗口 BUG）。
+                    // rewrite 把整份 cache 重写，旧名行自然被替换掉，永远只有一条。
+                    rewrite(ctx);
+                    // 同步"已删除名单"（双保险第二层）：
+                    // 旧名埋掉——用户就算把磁盘文件改回旧名，补扫描也不会复活出第二条；
+                    // 新名从名单里拿掉——万一新名以前被删过，现在它是一条活记录，别再被挡住。
+                    bury(ctx, oldName);
+                    forget(ctx, newName);
                     return true;
                 }
             }
