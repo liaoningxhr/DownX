@@ -481,11 +481,7 @@ public class MainActivity extends Activity {
 
         btnDownload.setOnClickListener(v -> beginDownload());
         btnOpen.setOnClickListener(v -> openPage());
-        btnClearHistory.setOnClickListener(v -> {
-            HistoryStore.clear(this);
-            renderHistory();
-            toast("已清空列表（相册里的文件不受影响）");
-        });
+        btnClearHistory.setOnClickListener(v -> askClearHistory());
     }
 
     // ---------------- 应用锁 ----------------
@@ -2651,6 +2647,7 @@ public class MainActivity extends Activity {
         View actPage = sheet.findViewById(R.id.actPage);
         View actMulti = sheet.findViewById(R.id.actMulti);
         View rowHide = sheet.findViewById(R.id.rowHide);
+        View rowRename = sheet.findViewById(R.id.rowRename);
         View rowDelRecord = sheet.findViewById(R.id.rowDelRecord);
         View rowDelFile = sheet.findViewById(R.id.rowDelFile);
 
@@ -2686,6 +2683,7 @@ public class MainActivity extends Activity {
         });
         actShare.setOnClickListener(v -> { hideSheetNow(dlg); shareGroup(g, null); });
         rowHide.setOnClickListener(v -> { hideSheetNow(dlg); toggleGroupVisible(g); });
+        rowRename.setOnClickListener(v -> { hideSheetNow(dlg); renameGroup(g); });
         actPlay.setOnClickListener(v -> { hideSheetNow(dlg); openPhotoGroup(g); });
         actPage.setOnClickListener(v -> {
             hideSheetNow(dlg);
@@ -3705,6 +3703,7 @@ public class MainActivity extends Activity {
         View actPage = sheet.findViewById(R.id.actPage);
         View actMulti = sheet.findViewById(R.id.actMulti);
         View rowHide = sheet.findViewById(R.id.rowHide);
+        View rowRename = sheet.findViewById(R.id.rowRename);
         View rowDelRecord = sheet.findViewById(R.id.rowDelRecord);
         View rowDelFile = sheet.findViewById(R.id.rowDelFile);
 
@@ -3759,6 +3758,10 @@ public class MainActivity extends Activity {
         rowHide.setOnClickListener(v -> {
             hideSheetNow(dlg);
             toggleVisible(e);
+        });
+        rowRename.setOnClickListener(v -> {
+            hideSheetNow(dlg);
+            renameEntry(e);
         });
         rowDelRecord.setOnClickListener(v -> {
             hideSheetNow(dlg);
@@ -3886,6 +3889,359 @@ public class MainActivity extends Activity {
     }
 
     /** 只把记录从列表里去掉，视频文件原封不动留在手机上 */
+    /**
+     * 通用底部确认弹窗：标题 + 说明 + 若干选项行（最后一个"取消"自动加）。
+     * 全 App 以后确认类弹窗都走这里，不再用居中的 AlertDialog。
+     *
+     * @param options 每项 {按钮文字, 提示文字(可空), 是否危险色}
+     * @param picked  点中的选项下标回调
+     */
+    /** 确认弹窗选项回调（避免依赖 android.util.IntConsumer 的 API 版本限制） */
+    private interface OnPick { void on(int index); }
+
+    private void showConfirmSheet(String title, String message,
+                                  final String[][] options,
+                                  final OnPick picked) {
+        final Dialog dlg = new Dialog(this, android.R.style.Theme_Translucent_NoTitleBar);
+        final View sheet = LayoutInflater.from(this).inflate(R.layout.dialog_confirm_sheet, null);
+        dlg.setContentView(sheet);
+        dlg.setCanceledOnTouchOutside(true);
+
+        Window w = dlg.getWindow();
+        if (w != null) {
+            w.setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
+            w.setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            w.setGravity(Gravity.BOTTOM);
+            w.addFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND);
+            WindowManager.LayoutParams lp = w.getAttributes();
+            lp.dimAmount = 0.66f;
+            w.setAttributes(lp);
+        }
+        sheet.setPadding(sheet.getPaddingLeft(), sheet.getPaddingTop(),
+                sheet.getPaddingRight(), dp(9) + navBarHeight());
+
+        ((TextView) sheet.findViewById(R.id.confirmTitle)).setText(title);
+        ((TextView) sheet.findViewById(R.id.confirmMessage)).setText(message);
+
+        final LinearLayout rows = sheet.findViewById(R.id.confirmRows);
+        for (int i = 0; i < options.length; i++) {
+            final int idx = i;
+            String[] op = options[i];
+            LinearLayout row = new LinearLayout(this);
+            row.setOrientation(LinearLayout.HORIZONTAL);
+            row.setGravity(Gravity.CENTER_VERTICAL);
+            row.setLayoutParams(new LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT, dp(48)));
+            row.setBackgroundResource(R.drawable.bg_sheet_row_press);
+            row.setClickable(true);
+            row.setFocusable(true);
+            row.setPadding(dp(16), 0, dp(14), 0);
+            LinearLayout.LayoutParams rlp = (LinearLayout.LayoutParams) row.getLayoutParams();
+            rlp.topMargin = dp(3);
+            rlp.bottomMargin = dp(3);
+
+            TextView label = new TextView(this);
+            label.setLayoutParams(new LinearLayout.LayoutParams(
+                    0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+            label.setText(op[0]);
+            label.setTextSize(15);
+            boolean danger = op.length >= 3 && "1".equals(op[2]);
+            label.setTextColor(danger ? Palette.ERROR : Palette.text);
+            row.addView(label);
+
+            if (op.length >= 2 && op[1] != null && !op[1].isEmpty()) {
+                TextView hint = new TextView(this);
+                hint.setLayoutParams(new LinearLayout.LayoutParams(
+                        LinearLayout.LayoutParams.WRAP_CONTENT,
+                        LinearLayout.LayoutParams.WRAP_CONTENT));
+                hint.setText(op[1]);
+                hint.setTextSize(11);
+                hint.setTextColor(Palette.textDim);
+                row.addView(hint);
+            }
+
+            row.setOnClickListener(v -> {
+                sheet.animate().alpha(0f).translationY(dp(70)).scaleX(0.96f).scaleY(0.96f)
+                        .setDuration(180)
+                        .setInterpolator(new android.view.animation.AccelerateInterpolator())
+                        .start();
+                sheet.postDelayed(() -> {
+                    try { dlg.dismiss(); } catch (Throwable ignored) { }
+                }, 185);
+                picked.on(idx);
+            });
+            rows.addView(row);
+        }
+
+        sheet.setAlpha(0f);
+        sheet.setTranslationY(dp(70));
+        sheet.setScaleX(0.95f);
+        sheet.setScaleY(0.95f);
+        sheet.animate().alpha(1f).translationY(0f).scaleX(1f).scaleY(1f)
+                .setDuration(300)
+                .setInterpolator(new android.view.animation.DecelerateInterpolator(2.2f))
+                .start();
+
+        sheet.findViewById(R.id.confirmClose).setOnClickListener(v -> {
+            sheet.animate().alpha(0f).translationY(dp(70))
+                    .setDuration(180).start();
+            sheet.postDelayed(() -> {
+                try { dlg.dismiss(); } catch (Throwable ignored) { }
+            }, 185);
+        });
+
+        dlg.show();
+    }
+
+    /**
+     * 重命名输入弹窗（底部 sheet 样式，内嵌输入框，符合全 App 弹窗统一规范）。
+     * @param preset  预填的主名（不含扩展名/目录前缀）
+     * @param hint    副标题提示
+     */
+    /** 重命名输入回调 */
+    private interface OnText { void on(String text); }
+
+    private void askRename(String preset, String hint, final OnText onOk) {
+        final Dialog dlg = new Dialog(this, android.R.style.Theme_Translucent_NoTitleBar);
+        final View sheet = LayoutInflater.from(this).inflate(R.layout.dialog_confirm_sheet, null);
+        dlg.setContentView(sheet);
+        dlg.setCanceledOnTouchOutside(true);
+        Window w = dlg.getWindow();
+        if (w != null) {
+            w.setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
+            w.setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            w.setGravity(Gravity.BOTTOM);
+            w.addFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND);
+            // 绝对不能加 FLAG_ALT_FOCUSABLE_IM：那个标志是"本窗口不需要输入法"，
+            // 会让 EditText 有光标但软键盘永远不弹（2026-12-07 实测 BUG）。
+            WindowManager.LayoutParams lp = w.getAttributes();
+            lp.dimAmount = 0.66f;
+            lp.softInputMode = WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_VISIBLE
+                    | WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE;
+            w.setAttributes(lp);
+        }
+        sheet.setPadding(sheet.getPaddingLeft(), sheet.getPaddingTop(),
+                sheet.getPaddingRight(), dp(9) + navBarHeight());
+        ((TextView) sheet.findViewById(R.id.confirmTitle)).setText("重命名");
+        ((TextView) sheet.findViewById(R.id.confirmMessage)).setText(hint);
+
+        final android.widget.EditText input = new android.widget.EditText(this);
+        input.setLayoutParams(new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
+        input.setSingleLine(true);
+        input.setMaxLines(1);
+        input.setText(preset == null ? "" : preset);
+        input.setSelection(input.getText().length());
+        input.setTextColor(Palette.text);
+        input.setTextSize(15);
+        input.setBackgroundResource(R.drawable.bg_input);
+
+        LinearLayout rows = sheet.findViewById(R.id.confirmRows);
+        LinearLayout inputRow = new LinearLayout(this);
+        inputRow.setOrientation(LinearLayout.HORIZONTAL);
+        inputRow.setLayoutParams(new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
+        inputRow.setPadding(dp(14), dp(6), dp(14), dp(6));
+        inputRow.addView(input, new LinearLayout.LayoutParams(
+                0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+        rows.addView(inputRow);
+
+        String[][] ops = {
+                {"确定", "", "0"},
+                {"取消", "", "0"}
+        };
+        for (int i = 0; i < ops.length; i++) {
+            final int idx = i;
+            LinearLayout row = new LinearLayout(this);
+            row.setOrientation(LinearLayout.HORIZONTAL);
+            row.setGravity(Gravity.CENTER_VERTICAL);
+            row.setLayoutParams(new LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT, dp(48)));
+            row.setBackgroundResource(R.drawable.bg_sheet_row_press);
+            row.setClickable(true);
+            row.setFocusable(true);
+            row.setPadding(dp(16), 0, dp(14), 0);
+            TextView label = new TextView(this);
+            label.setLayoutParams(new LinearLayout.LayoutParams(
+                    0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+            label.setText(ops[i][0]);
+            label.setTextSize(15);
+            label.setTextColor(idx == 0 ? Palette.accent : Palette.text);
+            row.addView(label);
+            row.setOnClickListener(v -> {
+                String val = input.getText().toString().trim();
+                sheet.animate().alpha(0f).translationY(dp(70))
+                        .setDuration(180).start();
+                sheet.postDelayed(() -> {
+                    try { dlg.dismiss(); } catch (Throwable ignored) { }
+                }, 185);
+                if (idx == 0 && !val.isEmpty()) onOk.on(val);
+            });
+            rows.addView(row);
+        }
+
+        sheet.setAlpha(0f);
+        sheet.setTranslationY(dp(70));
+        sheet.animate().alpha(1f).translationY(0f).setDuration(300)
+                .setInterpolator(new android.view.animation.DecelerateInterpolator(2.2f))
+                .start();
+        sheet.findViewById(R.id.confirmClose).setOnClickListener(v -> {
+            try { dlg.dismiss(); } catch (Throwable ignored) { }
+        });
+        // 关闭时收起键盘，避免"确定/取消"后键盘残留遮挡主页
+        dlg.setOnDismissListener(d -> {
+            try {
+                android.view.inputmethod.InputMethodManager imm =
+                        (android.view.inputmethod.InputMethodManager) getSystemService(
+                                android.content.Context.INPUT_METHOD_SERVICE);
+                if (imm != null) imm.hideSoftInputFromWindow(input.getWindowToken(), 0);
+            } catch (Throwable ignored) { }
+        });
+        dlg.show();
+        // 双保险：先常规请求，延迟再强制弹一次，兼容部分机型首帧输入法未就绪
+        input.post(() -> {
+            input.requestFocus();
+            final android.view.inputmethod.InputMethodManager imm =
+                    (android.view.inputmethod.InputMethodManager) getSystemService(
+                            android.content.Context.INPUT_METHOD_SERVICE);
+            if (imm == null) return;
+            imm.showSoftInput(input,
+                    android.view.inputmethod.InputMethodManager.SHOW_IMPLICIT);
+            input.postDelayed(() -> {
+                try {
+                    imm.showSoftInput(input,
+                            android.view.inputmethod.InputMethodManager.SHOW_FORCED);
+                } catch (Throwable ignored) { }
+            }, 320);
+        });
+    }
+
+    /** 一条记录的重命名：改主名，扩展名保留（规则在 RenameRules，验证台跑的是同一份） */
+    private void renameEntry(final HistoryStore.Entry e) {
+        String bare = RenameRules.split(e.name).base;
+        String ext = RenameRules.split(e.name).ext;
+        askRename(bare, "只改文件名，扩展名 " + (ext.isEmpty() ? "（无）" : ext) + " 会自动保留。",
+                typed -> {
+                    String clean = RenameRules.clean(typed);
+                    if (clean.isEmpty()) { toast("名字不能为空"); return; }
+                    String newName = RenameRules.single(e.name, typed);
+                    doRename(java.util.Collections.singletonList(e),
+                             java.util.Collections.singletonList(newName), clean);
+                });
+    }
+
+    /** 整组重命名：替换 _photoN 之前的前缀，后缀/目录/扩展名全保留 */
+    private void renameGroup(final java.util.List<HistoryStore.Entry> g) {
+        if (g == null || g.isEmpty()) return;
+        HistoryStore.Entry first = g.get(0);
+        String preset = RenameRules.groupPreset(first.name);
+        askRename(preset, "整组 " + g.size() + " 张一起改名，组内单张文件名不变；"
+                + "后缀、目录和扩展名自动保留。",
+                typed -> {
+                    String clean = RenameRules.clean(typed);
+                    if (clean.isEmpty()) { toast("名字不能为空"); return; }
+                    java.util.List<String> names = new java.util.ArrayList<>();
+                    for (HistoryStore.Entry e : g) names.add(RenameRules.group(e.name, typed));
+                    doRename(g, names, clean);
+                });
+    }
+
+    /**
+     * 执行改名：先把所有磁盘文件改掉，全部成功才改历史记录；
+     * 中途任何一个失败，把已经改过的文件改回去（事务回滚）。
+     */
+    private void doRename(final java.util.List<HistoryStore.Entry> entries,
+                          final java.util.List<String> newNames, final String shown) {
+        if (entries.size() != newNames.size()) { toast("改名失败：数量不匹配"); return; }
+        // 同名冲突预检：目标名不能和别的现有记录撞上
+        java.util.Set<String> allNames = new java.util.HashSet<>();
+        for (HistoryStore.Entry x : HistoryStore.list(this)) allNames.add(x.name);
+        for (String nn : newNames) {
+            if (allNames.contains(nn)) { toast("已有同名文件，换个名字吧"); return; }
+        }
+        java.util.List<String> done = new java.util.ArrayList<>();
+        for (int i = 0; i < entries.size(); i++) {
+            HistoryStore.Entry e = entries.get(i);
+            String old = e.name;
+            String nn = newNames.get(i);
+            if (old.equals(nn)) continue;
+            if (!Store.renameFile(this, e, nn)) {
+                // 回滚已改的
+                for (int j = done.size() - 1; j >= 0; j--) {
+                    HistoryStore.Entry rollback = entries.get(j);
+                    String tmp = rollback.name;
+                    rollback.name = newNames.get(j); // 临时改成新名给 renameFile 用
+                    Store.renameFile(this, rollback, done.get(j));
+                    rollback.name = tmp;
+                }
+                toast("改名失败，文件可能正被占用");
+                return;
+            }
+            done.add(old);
+        }
+        // 磁盘全成功，改历史记录
+        for (int i = 0; i < entries.size(); i++) {
+            HistoryStore.Entry e = entries.get(i);
+            String old = e.name;
+            String nn = newNames.get(i);
+            if (!old.equals(nn)) {
+                HistoryStore.rename(this, old, e.ts, nn);
+            }
+        }
+        renderHistory();   // 内部会重新 collapsePhotoGroups，分组按新前缀重建
+        toast("已改名为 " + shown + (entries.size() > 1 ? "（整组 " + entries.size() + " 张）" : ""));
+    }
+
+    /** 首页清空：二级确认，区分"只删记录"与"连文件一起删" */
+    private void askClearHistory() {
+        final List<HistoryStore.Entry> all = HistoryStore.list(this);
+        if (all.isEmpty()) {
+            toast("列表已经是空的");
+            return;
+        }
+        // 选项：0=只删记录 1=删文件释放空间 2=取消
+        String[][] ops = {
+                {"只清空列表（文件保留）", "文件还在手机里", "0"},
+                {"删除全部文件并释放空间", "不可恢复", "1"},
+                {"取消", "", "0"}
+        };
+        showConfirmSheet("清空下载列表 · 共 " + all.size() + " 条",
+                "请选择清空方式。清空后记录会从 DownX 列表移除，且不会因重新扫描而回来。",
+                ops, idx -> {
+                    if (idx == 0) {
+                        HistoryStore.clear(this);
+                        renderHistory();
+                        toast("已清空列表（文件保留）");
+                    } else if (idx == 1) {
+                        // 删文件是不可逆操作，再确认一次（同款底部 sheet）
+                        String[][] again = {
+                                {"确认删除全部文件", "共 " + all.size() + " 条，不可恢复", "1"},
+                                {"返回", "", "0"}
+                        };
+                        showConfirmSheet("再次确认 · 删除文件释放空间",
+                                "这会删除 " + all.size() + " 个下载文件，释放存储空间。删除后无法恢复！",
+                                again, j -> {
+                                    if (j != 0) return;
+                                    final java.util.List<HistoryStore.Entry> snapshot =
+                                            new ArrayList<>(all);
+                                    HistoryStore.clear(this);
+                                    renderHistory();
+                                    toast("已清空列表，正在删除文件…");
+                                    new Thread(() -> {
+                                        int n = 0;
+                                        for (HistoryStore.Entry e : snapshot) {
+                                            if (deleteFileOf(e)) n++;
+                                        }
+                                        final int done = n;
+                                        runOnUiThread(() -> toast(
+                                                "已删除 " + done + "/" + snapshot.size() + " 个文件"));
+                                    }, "clear-del").start();
+                                });
+                    }
+                    // idx == 2 取消：什么都不做
+                });
+    }
+
     private void removeRecordOnly(final HistoryStore.Entry e) {
         String tip = e.visible
                 ? "只从 DownX 的下载列表里移除这条记录。\n视频文件仍留在相册（Movies/DownX），不会占用额外空间。"
