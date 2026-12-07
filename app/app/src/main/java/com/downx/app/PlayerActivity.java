@@ -918,36 +918,125 @@ public class PlayerActivity extends Activity {
     private void more() {
         String toggle = entry.visible ? "从相册隐藏这一条" : "放回相册（相册里能看到）";
         String zoom = zoomer != null && zoomer.isZoomed() ? "画面还原 100%" : "画面放大 2 倍";
-        String[] items = {"分享到微信", "分享到其他应用", "打开原帖", toggle, zoom,
+        final String[] items = {"分享到微信", "分享到其他应用", "打开原帖", toggle, zoom,
                 "删除这条记录", "删除这条记录及文件",
                 frameAspect != 0 ? "恢复按视频比例自动摆屏" : "锁定当前画面大小"};
-        new AlertDialog.Builder(this)
-                .setItems(items, (d, w) -> {
-                    if (w == 0) {
-                        share("com.tencent.mm");
-                    } else if (w == 1) {
-                        share(null);
-                    } else if (w == 2) {
-                        if (entry.pageUrl != null && !entry.pageUrl.isEmpty()) {
-                            try {
-                                startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(entry.pageUrl)));
-                            } catch (Throwable ignored) { }
-                        }
-                    } else if (w == 3) {
-                        toggleVisible();
-                    } else if (w == 4) {
-                        if (zoomer.isZoomed()) zoomer.reset(true);
-                        else zoomer.zoomTo(2f, true);
-                    } else if (w == 5) {
-                        removeRecordOnly();
-                    } else if (w == 6) {
-                        confirmDelete();
-                    } else {
-                        if (frameAspect != 0) unlockFrame();
-                        else toggleOrientation();
+
+        // 面板打开期间别让控制层自己淡出
+        ui.removeCallbacks(hideRunnable);
+
+        final Dialog dlg = new Dialog(this, android.R.style.Theme_Translucent_NoTitleBar);
+        final View sheet = LayoutInflater.from(this).inflate(R.layout.dialog_more_menu, null);
+        dlg.setContentView(sheet);
+        dlg.setCanceledOnTouchOutside(true);
+
+        Window w = dlg.getWindow();
+        if (w != null) {
+            w.setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
+            w.setLayout(WindowManager.LayoutParams.MATCH_PARENT, WindowManager.LayoutParams.WRAP_CONTENT);
+            w.setGravity(Gravity.BOTTOM);
+            w.addFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND);
+            WindowManager.LayoutParams lp = w.getAttributes();
+            lp.dimAmount = 0.55f;
+            w.setAttributes(lp);
+        }
+        sheet.setPadding(sheet.getPaddingLeft(), sheet.getPaddingTop(),
+                sheet.getPaddingRight(), dp(9) + navBarHeight());
+
+        final LinearLayout rows = sheet.findViewById(R.id.moreRows);
+        for (int i = 0; i < items.length; i++) {
+            final int idx = i;
+            LinearLayout row = new LinearLayout(this);
+            row.setOrientation(LinearLayout.HORIZONTAL);
+            row.setGravity(Gravity.CENTER_VERTICAL);
+            row.setLayoutParams(new LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT, dp(48)));
+            row.setBackgroundResource(R.drawable.bg_sheet_row_press);
+            row.setClickable(true);
+            row.setFocusable(true);
+            int m = dp(3);
+            row.setPadding(dp(12), 0, dp(12), 0);
+            ((LinearLayout.LayoutParams) row.getLayoutParams()).topMargin = m;
+            ((LinearLayout.LayoutParams) row.getLayoutParams()).bottomMargin = m;
+
+            TextView label = new TextView(this);
+            label.setLayoutParams(new LinearLayout.LayoutParams(
+                    0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+            label.setText(items[i]);
+            label.setTextSize(15);
+            // 两个删除项用警示色，其余随主题文字色
+            if (i == 5 || i == 6) label.setTextColor(Palette.ERROR);
+            else label.setTextColor(Palette.text);
+            row.addView(label);
+
+            if (i == 5 || i == 6) {
+                TextView hint = new TextView(this);
+                hint.setLayoutParams(new LinearLayout.LayoutParams(
+                        LinearLayout.LayoutParams.WRAP_CONTENT,
+                        LinearLayout.LayoutParams.WRAP_CONTENT));
+                hint.setText(i == 5 ? "文件保留" : "释放空间");
+                hint.setTextSize(11);
+                hint.setTextColor(Palette.textDim);
+                row.addView(hint);
+            }
+
+            row.setOnClickListener(v -> {
+                dismissMoreSheet(dlg, sheet);
+                scheduleHide();
+                if (idx == 0) {
+                    share("com.tencent.mm");
+                } else if (idx == 1) {
+                    share(null);
+                } else if (idx == 2) {
+                    if (entry.pageUrl != null && !entry.pageUrl.isEmpty()) {
+                        try {
+                            startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(entry.pageUrl)));
+                        } catch (Throwable ignored) { }
                     }
-                })
-                .show();
+                } else if (idx == 3) {
+                    toggleVisible();
+                } else if (idx == 4) {
+                    if (zoomer.isZoomed()) zoomer.reset(true);
+                    else zoomer.zoomTo(2f, true);
+                } else if (idx == 5) {
+                    removeRecordOnly();
+                } else if (idx == 6) {
+                    confirmDelete();
+                } else {
+                    if (frameAspect != 0) unlockFrame();
+                    else toggleOrientation();
+                }
+            });
+            rows.addView(row);
+        }
+
+        sheet.setAlpha(0f);
+        sheet.setTranslationY(dp(70));
+        sheet.setScaleX(0.95f);
+        sheet.setScaleY(0.95f);
+        sheet.animate().alpha(1f).translationY(0f).scaleX(1f).scaleY(1f)
+                .setDuration(300)
+                .setInterpolator(new android.view.animation.DecelerateInterpolator(2.2f))
+                .start();
+
+        View close = sheet.findViewById(R.id.moreClose);
+        close.setOnClickListener(v -> {
+            dismissMoreSheet(dlg, sheet);
+            scheduleHide();
+        });
+
+        dlg.show();
+    }
+
+    /** 更多菜单收起：等动画播完再关，避免闪一下 */
+    private void dismissMoreSheet(final Dialog dlg, final View sheet) {
+        sheet.animate().alpha(0f).translationY(dp(70)).scaleX(0.96f).scaleY(0.96f)
+                .setDuration(180)
+                .setInterpolator(new android.view.animation.AccelerateInterpolator())
+                .start();
+        sheet.postDelayed(() -> {
+            try { dlg.dismiss(); } catch (Throwable ignored) { }
+        }, 185);
     }
 
     /** pkg = "com.tencent.mm" 直接进微信发送界面；null 走系统分享面板 */
