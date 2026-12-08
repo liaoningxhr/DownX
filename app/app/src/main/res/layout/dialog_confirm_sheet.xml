@@ -6,7 +6,9 @@
     android:paddingRight="9dp"
     android:paddingBottom="9dp">
 
+    <!-- 内层卡片：入场动画作用在这一层，外层 sheet 留给键盘补偿平移，互不覆盖 -->
     <LinearLayout
+        android:id="@+id/confirmCard"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:background="@drawable/bg_sheet"
