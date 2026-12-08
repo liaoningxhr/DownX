@@ -4046,6 +4046,9 @@ public class MainActivity extends Activity {
                 0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
         rows.addView(inputRow);
 
+        // 内层卡片单独持有入场动画；外层 sheet 留给键盘补偿平移，两者互不覆盖
+        final View card = sheet.findViewById(R.id.confirmCard);
+
         String[][] ops = {
                 {"确定", "", "0"},
                 {"取消", "", "0"}
@@ -4070,7 +4073,7 @@ public class MainActivity extends Activity {
             row.addView(label);
             row.setOnClickListener(v -> {
                 String val = input.getText().toString().trim();
-                sheet.animate().alpha(0f).translationY(dp(70))
+                card.animate().alpha(0f).translationY(dp(70))
                         .setDuration(180).start();
                 sheet.postDelayed(() -> {
                     try { dlg.dismiss(); } catch (Throwable ignored) { }
@@ -4080,16 +4083,47 @@ public class MainActivity extends Activity {
             rows.addView(row);
         }
 
-        sheet.setAlpha(0f);
-        sheet.setTranslationY(dp(70));
-        sheet.animate().alpha(1f).translationY(0f).setDuration(300)
+        card.setAlpha(0f);
+        card.setTranslationY(dp(70));
+        card.animate().alpha(1f).translationY(0f).setDuration(300)
                 .setInterpolator(new android.view.animation.DecelerateInterpolator(2.2f))
                 .start();
         sheet.findViewById(R.id.confirmClose).setOnClickListener(v -> {
             try { dlg.dismiss(); } catch (Throwable ignored) { }
         });
-        // 关闭时收起键盘，避免"确定/取消"后键盘残留遮挡主页
+        // ── 键盘遮挡补偿 ─────────────────────────────────────────────
+        // Android 9 等机型上，Dialog 的 SOFT_INPUT_ADJUST_RESIZE 不生效：
+        // 键盘弹起后底部 sheet 仍贴在屏幕底，被键盘整块盖住（issue #3 反馈）。
+        // 这里不硬猜键盘高度，而是实测 sheet 底边超出"可见区底边"多少，超出多少抬多少；
+        // 键盘收起后再把偏移归零。第一步的 ADJUST_RESIZE 仍是第一道保险，这里只补差。
+        final View rootView = getWindow().getDecorView();
+        final int[] kbOffset = {0};
+        final android.view.ViewTreeObserver.OnGlobalLayoutListener kbFix =
+                new android.view.ViewTreeObserver.OnGlobalLayoutListener() {
+            @Override public void onGlobalLayout() {
+                try {
+                    android.graphics.Rect vis = new android.graphics.Rect();
+                    rootView.getWindowVisibleDisplayFrame(vis);
+                    int[] loc = new int[2];
+                    sheet.getLocationOnScreen(loc);
+                    // loc 已含当前平移，把已补偿量加回，得到"未补偿时的原始底边"，
+                    // 否则每帧都会因坐标已上移而算出 want=0，导致弹窗上下抖动。
+                    int naturalBottom = loc[1] + sheet.getHeight() + kbOffset[0];
+                    int beyond = naturalBottom - vis.bottom; // >0 = 被键盘盖住的高度
+                    int want = beyond > dp(4) ? beyond : 0;
+                    if (want != kbOffset[0]) {
+                        kbOffset[0] = want;
+                        sheet.setTranslationY(-want);
+                    }
+                } catch (Throwable ignored) { }
+            }
+        };
+        rootView.getViewTreeObserver().addOnGlobalLayoutListener(kbFix);
+
+        // 关闭时收起键盘并摘掉监听，避免"确定/取消"后键盘残留遮挡主页
         dlg.setOnDismissListener(d -> {
+            try { rootView.getViewTreeObserver().removeOnGlobalLayoutListener(kbFix); }
+            catch (Throwable ignored) { }
             try {
                 android.view.inputmethod.InputMethodManager imm =
                         (android.view.inputmethod.InputMethodManager) getSystemService(
@@ -4112,6 +4146,8 @@ public class MainActivity extends Activity {
                     imm.showSoftInput(input,
                             android.view.inputmethod.InputMethodManager.SHOW_FORCED);
                 } catch (Throwable ignored) { }
+                // 键盘强制弹出后，有些机型此时才完成布局，主动再算一次补偿
+                try { kbFix.onGlobalLayout(); } catch (Throwable ignored) { }
             }, 320);
         });
     }
